@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Tablet de mamá</title>
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #111; font-family: sans-serif; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+  #todo { position: absolute; left: 0; top: 0; right: 0; bottom: 0; display: flex; }
+  #col { width: 28%; display: flex; align-items: center; justify-content: center; text-align: center; background: #0C447C; color: #fff; font-size: 7vh; font-weight: bold; line-height: 1.1; }
+  #col.verde { background: #2E9E4F; }
+  #col.rojo { background: #E24B4A; }
+  #der { flex: 1; position: relative; background: #000; }
+  #remoto { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: #000; }
+  #local { position: absolute; right: 8px; top: 8px; width: 22%; background: #333; border: 2px solid #888; }
+  #titulo { position: absolute; left: 0; right: 0; top: 36%; text-align: center; color: #fff; font-size: 6vh; padding: 0 10px; }
+  #log { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.7); color: #fff; font-size: 2.8vh; line-height: 1.25; padding: 6px 10px; }
+  .ok { color: #7CFC9A; }
+  .mal { color: #FF8A80; }
+</style>
+</head>
+<body>
+<div id="todo">
+  <div id="col">LLAMAR</div>
+  <div id="der">
+    <video id="remoto" autoplay playsinline></video>
+    <video id="local" autoplay muted playsinline></video>
+    <div id="titulo">Arrancando...</div>
+    <div id="log"></div>
+  </div>
+</div>
+
+<script>
+var PREFIJO = 'vlprueba-sanzjm-';
+var YO = 'mama', OTRO = 'manuel';
+var col = document.getElementById('col');
+var remoto = document.getElementById('remoto');
+var local = document.getElementById('local');
+var titulo = document.getElementById('titulo');
+var logEl = document.getElementById('log');
+var lineas = [];
+var peer = null, llamada = null, entrante = null, flujoLocal = null, reintento = null;
+
+function log(t, clase) {
+  var d = new Date();
+  var h = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + ':' + ('0' + d.getSeconds()).slice(-2);
+  lineas.push('<span class="' + (clase || '') + '">' + h + ' ' + t + '</span>');
+  if (lineas.length > 7) lineas.shift();
+  logEl.innerHTML = lineas.join('<br>');
+}
+function poner(t) { titulo.innerHTML = t; }
+
+var m = location.search.match(/[?&]v=([0-9.]+)/);
+var VERSION = m ? m[1] : '1.3.2';
+log('Firefox: ' + navigator.userAgent.replace(/.*(Firefox\/[0-9.]+).*/, '$1') + ' | PeerJS ' + VERSION);
+
+var s = document.createElement('script');
+s.src = 'https://cdn.jsdelivr.net/npm/peerjs@' + VERSION + '/dist/peerjs.min.js';
+s.onload = function () { log('Librería cargada', 'ok'); conectar(); };
+s.onerror = function () { log('NO se cargó la librería', 'mal'); poner('Sin librería'); };
+document.head.appendChild(s);
+
+function pedirMedios(bien, fallo) {
+  var op = { video: true, audio: true };
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+    navigator.mediaDevices.getUserMedia(op).then(bien, fallo);
+  } else {
+    var viejo = navigator.getUserMedia || navigator.mozGetUserMedia;
+    if (viejo) { viejo.call(navigator, op, bien, fallo); }
+    else { fallo({ name: 'SinSoporte' }); }
+  }
+}
+
+function ponerFlujo(el, stream) {
+  if ('srcObject' in el) { el.srcObject = stream; }
+  else { el.src = window.URL.createObjectURL(stream); }
+}
+
+function reproducir(el, nombre) {
+  try {
+    var p = el.play();
+    if (p && p.then) {
+      p.then(function () { log(nombre + ': reproduciendo', 'ok'); },
+             function (e) { log(nombre + ' bloqueado: ' + e.name + ' (toca la pantalla)', 'mal'); });
+    }
+  } catch (e) { log(nombre + ' error: ' + e, 'mal'); }
+}
+
+function conectar() {
+  poner('Conectando...');
+  peer = new Peer(PREFIJO + YO);
+  peer.on('open', function () {
+    poner('Esperando llamadas<br><b>mamá</b>');
+    log('Conectada a la centralita', 'ok');
+  });
+  peer.on('error', function (e) { log('Error PeerJS: ' + (e.type || e), 'mal'); });
+  peer.on('disconnected', function () { log('Desconectada. Reintentando...', 'mal'); try { peer.reconnect(); } catch (e) {} });
+  peer.on('call', function (call) {
+    entrante = call;
+    poner('Te llama Manuel');
+    col.className = 'verde';
+    col.innerHTML = 'CONTESTAR';
+    log('Llamada entrante', 'ok');
+  });
+}
+
+function vigilarVideo() {
+  remoto.onloadedmetadata = function () { log('Vídeo remoto: ' + remoto.videoWidth + 'x' + remoto.videoHeight, 'ok'); };
+  remoto.onplaying = function () { log('Vídeo remoto: sonando/visible', 'ok'); };
+}
+
+function engancharLlamada(call) {
+  llamada = call;
+  col.className = 'rojo';
+  col.innerHTML = 'COLGAR';
+  vigilarVideo();
+  call.on('stream', function (rs) {
+    log('Llega flujo: video=' + rs.getVideoTracks().length + ' audio=' + rs.getAudioTracks().length, 'ok');
+    ponerFlujo(remoto, rs);
+    remoto.muted = false;
+    reproducir(remoto, 'Remoto');
+    titulo.style.display = 'none';
+  });
+  call.on('close', function () { terminar('Llamada terminada'); });
+  call.on('error', function (e) { log('Error llamada: ' + e, 'mal'); });
+  try {
+    var pc = call.peerConnection;
+    if (pc) {
+      pc.oniceconnectionstatechange = function () { log('ICE: ' + pc.iceConnectionState, pc.iceConnectionState === 'failed' ? 'mal' : ''); };
+    }
+  } catch (e) {}
+}
+
+function terminar(msg) {
+  if (reintento) { clearInterval(reintento); reintento = null; }
+  try { if (llamada) llamada.close(); } catch (e) {}
+  if (flujoLocal) {
+    var t = flujoLocal.getTracks ? flujoLocal.getTracks() : [];
+    for (var i = 0; i < t.length; i++) { t[i].stop(); }
+    flujoLocal = null;
+  }
+  llamada = null; entrante = null;
+  remoto.src = ''; local.src = '';
+  titulo.style.display = 'block';
+  poner('Esperando llamadas<br><b>mamá</b>');
+  col.className = ''; col.innerHTML = 'LLAMAR';
+  log(msg || 'Fin');
+}
+
+col.onclick = function () {
+  if (entrante && !llamada) {
+    pedirMedios(function (stream) {
+      flujoLocal = stream;
+      ponerFlujo(local, stream);
+      reproducir(local, 'Local');
+      entrante.answer(stream);
+      engancharLlamada(entrante);
+      log('Contestada', 'ok');
+    }, function (e) { log('Cámara: ' + e.name, 'mal'); });
+    return;
+  }
+  if (llamada) { terminar('Colgado'); return; }
+  if (!peer || !peer.open) { log('Aún no conectada', 'mal'); return; }
+  pedirMedios(function (stream) {
+    flujoLocal = stream;
+    ponerFlujo(local, stream);
+    reproducir(local, 'Local');
+    poner('Llamando a Manuel...');
+    var c = peer.call(PREFIJO + OTRO, stream);
+    engancharLlamada(c);
+  }, function (e) { log('Cámara: ' + e.name, 'mal'); });
+};
+
+remoto.onclick = function () { reproducir(remoto, 'Remoto'); };
+document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+</script>
+</body>
+</html>
