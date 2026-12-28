@@ -133,7 +133,14 @@ function avisarBuzon(texto, visible) {
     document.body.appendChild(fr);
     setTimeout(function () { try { document.body.removeChild(fr); } catch (e) {} }, 6000);
   } catch (e) {}
-  if (visible) { mensaje('Aviso enviado a la tablet (v8)'); }
+  /* Esta tercera petición solo sirve para saber si la red del móvil deja salir el aviso */
+  try {
+    fetch(url + 'g', { mode: 'no-cors' }).then(function () {
+      if (visible) { mensaje('Aviso enviado y el buzón contestó (v9)'); }
+    }, function (e) {
+      if (visible) { mensaje('La red del móvil ha bloqueado el aviso (v9): ' + (e && e.message ? e.message : e) + ' | online=' + navigator.onLine, true); }
+    });
+  } catch (e) { if (visible) { mensaje('Aviso enviado (v9, sin fetch)'); } }
 }
 
 function llamar() {
