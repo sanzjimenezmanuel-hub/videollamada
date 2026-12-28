@@ -120,24 +120,16 @@ function ponerFlujo(el, st) {
   if ('srcObject' in el) { el.srcObject = st; } else { el.src = window.URL.createObjectURL(st); }
 }
 
+var imagenesAviso = [];
 function avisarBuzon(texto, visible) {
   if (!CLAVE) return;
-  var url = 'https://ntfy.sh/' + CLAVE + '/publish?message=' + encodeURIComponent(texto) + '&n=' + (new Date().getTime());
-  function aviso(t, mal) { if (visible) { mensaje(t, mal); } }
-  function respaldo(motivo) {
-    /* segundo intento: petición simple, sin esperar respuesta */
-    try { var im = new Image(); im.src = url + 'i'; } catch (e) {}
-    try { if (navigator.sendBeacon) { navigator.sendBeacon('https://ntfy.sh/' + CLAVE, texto); } } catch (e) {}
-    aviso('Aviso enviado, sin confirmar (v6). Motivo: ' + motivo, true);
-  }
+  /* Petición simple (como abrir una dirección). Es el método que sí llega al buzón */
   try {
-    if (window.fetch) {
-      fetch(url).then(function (r) {
-        if (r.ok) { aviso('Aviso enviado y confirmado por el buzón (v6)'); }
-        else { respaldo('el buzón respondió ' + r.status); }
-      }, function (e) { respaldo('fetch falló: ' + (e && e.message ? e.message : e)); });
-    } else { respaldo('sin fetch'); }
-  } catch (e) { respaldo('error: ' + e); }
+    var im = new Image();
+    imagenesAviso.push(im);
+    im.src = 'https://ntfy.sh/' + CLAVE + '/publish?message=' + encodeURIComponent(texto) + '&n=' + (new Date().getTime());
+    if (visible) { mensaje('Aviso enviado a la tablet (v7)'); }
+  } catch (e) { if (visible) { mensaje('El aviso falló: ' + e, true); } }
 }
 
 function llamar() {
