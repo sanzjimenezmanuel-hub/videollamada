@@ -2,6 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Prueba de avisos</title>
 <style>
@@ -62,7 +63,7 @@ var metodos = [
 ];
 var en = document.getElementById('enlaces');
 function enlace(texto, href, color) {
-  var a = document.createElement('a'); a.textContent = texto; a.href = href;
+  var a = document.createElement('a'); a.textContent = texto; a.href = href; a.rel = 'noreferrer noopener'; a.referrerPolicy = 'no-referrer';
   a.style.cssText = 'display:block;font-size:20px;padding:16px 8px;margin:10px 0;border-radius:10px;text-align:center;text-decoration:none;color:#fff;background:' + color;
   en.appendChild(a);
 }
