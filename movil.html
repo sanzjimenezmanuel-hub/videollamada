@@ -120,14 +120,16 @@ function ponerFlujo(el, st) {
   if ('srcObject' in el) { el.srcObject = st; } else { el.src = window.URL.createObjectURL(st); }
 }
 
-function avisarBuzon(texto) {
+function avisarBuzon(texto, visible) {
   if (!CLAVE) return;
   try {
     var x = new XMLHttpRequest();
     x.open('POST', 'https://ntfy.sh/' + CLAVE, true);
     x.setRequestHeader('Content-Type', 'text/plain');
+    x.onload = function () { if (visible) { mensaje(x.status === 200 ? 'Aviso enviado a la tablet (v4)' : 'El aviso falló: ' + x.status, x.status !== 200); } };
+    x.onerror = function () { if (visible) { mensaje('El aviso no pudo enviarse (red)', true); } };
     x.send(texto);
-  } catch (e) {}
+  } catch (e) { if (visible) { mensaje('El aviso falló: ' + e, true); } }
 }
 
 function llamar() {
@@ -139,7 +141,7 @@ function llamar() {
     try { local.play(); } catch (e) {}
     vista('llamando');
     intentos = 0;
-    if (CLAVE) { avisarBuzon('llamada ' + YO); avisado = true; }
+    if (CLAVE) { avisarBuzon('llamada ' + YO, true); avisado = true; }
     else { mensaje('Falta la clave del buzón en la dirección (#...). La tablet no sonará.', true); }
     llamarAhora();
   }, function (e) {
