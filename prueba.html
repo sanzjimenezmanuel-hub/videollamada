@@ -14,6 +14,7 @@
 <body>
 <h1>Prueba de avisos</h1>
 <div id="clave" class="r"></div>
+<div id="enlaces"></div>
 <div id="lista"></div>
 <script>
 var CLAVE = (location.hash || '').replace(/[^a-zA-Z0-9_-]/g, '');
@@ -59,6 +60,16 @@ var metodos = [
     var im = new Image(); im.referrerPolicy = 'no-referrer'; guardadas.push(im); im.src = url('prueba 9 sin referer'); poner('enviado');
   }]
 ];
+var en = document.getElementById('enlaces');
+function enlace(texto, href, color) {
+  var a = document.createElement('a'); a.textContent = texto; a.href = href;
+  a.style.cssText = 'display:block;font-size:20px;padding:16px 8px;margin:10px 0;border-radius:10px;text-align:center;text-decoration:none;color:#fff;background:' + color;
+  en.appendChild(a);
+}
+if (CLAVE) {
+  enlace('A. Tocar para enviar un aviso', base + '/publish?message=' + encodeURIComponent('prueba telefono toque'), '#2E9E4F');
+  enlace('B. Tocar para ver el buzón', base + '/json?poll=1&since=all', '#E24B4A');
+}
 var lista = document.getElementById('lista');
 metodos.forEach(function (m) {
   var b = document.createElement('button'); b.textContent = m[0];
