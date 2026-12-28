@@ -123,26 +123,28 @@ function ponerFlujo(el, st) {
 var imagenesAviso = [];
 function avisarBuzon(texto, visible) {
   if (!CLAVE) return;
-  /* Petición simple (como abrir una dirección). Es el método que sí llega al buzón */
+  var url = 'https://ntfy.sh/' + CLAVE + '/publish?message=' + encodeURIComponent(texto) + '&n=' + (new Date().getTime());
+  /* Dos peticiones simples (como abrir una dirección): una imagen y un marco invisible */
+  try { var im = new Image(); imagenesAviso.push(im); im.src = url; } catch (e) {}
   try {
-    var im = new Image();
-    imagenesAviso.push(im);
-    im.src = 'https://ntfy.sh/' + CLAVE + '/publish?message=' + encodeURIComponent(texto) + '&n=' + (new Date().getTime());
-    if (visible) { mensaje('Aviso enviado a la tablet (v7)'); }
-  } catch (e) { if (visible) { mensaje('El aviso falló: ' + e, true); } }
+    var fr = document.createElement('iframe');
+    fr.style.cssText = 'position:absolute;width:1px;height:1px;border:0;opacity:0;left:-10px;top:-10px';
+    fr.src = url + 'f';
+    document.body.appendChild(fr);
+    setTimeout(function () { try { document.body.removeChild(fr); } catch (e) {} }, 6000);
+  } catch (e) {}
+  if (visible) { mensaje('Aviso enviado a la tablet (v8)'); }
 }
 
 function llamar() {
   if (!peer || !peer.open) { mensaje('Aún conectando. Espera un momento.', true); return; }
-  mensaje('');
   pedirMedios(function (stream) {
     flujoLocal = stream;
     ponerFlujo(local, stream);
     try { local.play(); } catch (e) {}
     vista('llamando');
     intentos = 0;
-    if (CLAVE) { avisarBuzon('llamada ' + YO, true); avisado = true; }
-    else { mensaje('Falta la clave del buzón en la dirección (#...). La tablet no sonará.', true); }
+    if (!CLAVE) { mensaje('Falta la clave del buzón en la dirección (#...). La tablet no sonará.', true); }
     llamarAhora();
   }, function (e) {
     mensaje('No se pudo abrir la cámara: ' + (e.name || e), true);
@@ -189,7 +191,11 @@ function terminar() {
 }
 
 btn.onclick = function () {
-  if (estado === 'inicio') { llamar(); } else { terminar(); }
+  if (estado === 'inicio') {
+    mensaje('');
+    if (CLAVE && peer && peer.open) { avisarBuzon('llamada ' + YO, true); avisado = true; }
+    llamar();
+  } else { terminar(); }
 };
 document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
 </script>
