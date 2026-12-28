@@ -136,7 +136,7 @@ function avisarBuzon(texto, visible) {
   /* Esta tercera petición solo sirve para saber si la red del móvil deja salir el aviso */
   try {
     fetch(url + 'g', { mode: 'no-cors' }).then(function () {
-      if (visible) { mensaje('Aviso enviado y el buzón contestó (v9)'); }
+      if (visible) { mensaje('Aviso enviado y el buzón contestó (v10). Clave leída: ' + CLAVE.slice(0, 4) + '...' + CLAVE.slice(-4) + ' (' + CLAVE.length + ' letras)'); }
     }, function (e) {
       if (visible) { mensaje('La red del móvil ha bloqueado el aviso (v9): ' + (e && e.message ? e.message : e) + ' | online=' + navigator.onLine, true); }
     });
