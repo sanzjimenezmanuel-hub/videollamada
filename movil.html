@@ -41,6 +41,9 @@ function param(n, def) {
 }
 var YO = param('yo', 'manuel');
 var A = param('a', 'mama');
+/* La clave del buzón va en la dirección, detrás del #, y no se guarda en GitHub */
+var CLAVE = (location.hash || '').replace(/[^a-zA-Z0-9_-]/g, '');
+var intentos = 0, avisado = false, reintento = null;
 var VERSION = param('v', '1.3.2').replace(/[^0-9.]/g, '') || '1.3.2';
 
 var remoto = document.getElementById('remoto');
@@ -87,8 +90,13 @@ function conectar() {
   peer.on('error', function (e) {
     var t = e.type || String(e);
     if (t === 'peer-unavailable') {
-      mensaje('Mamá no está conectada ahora mismo.', true);
-      terminar();
+      if (estado === 'llamando' && CLAVE && intentos < 25) {
+        /* la tablet se está despertando: seguimos probando cada 3 segundos */
+        reintento = setTimeout(llamarAhora, 3000);
+      } else {
+        mensaje('Mamá no está conectada ahora mismo.', true);
+        terminar();
+      }
     } else if (t === 'unavailable-id') {
       mensaje('Ya hay otra ventana abierta con tu nombre. Ciérrala.', true);
     } else {
@@ -112,6 +120,16 @@ function ponerFlujo(el, st) {
   if ('srcObject' in el) { el.srcObject = st; } else { el.src = window.URL.createObjectURL(st); }
 }
 
+function avisarBuzon(texto) {
+  if (!CLAVE) return;
+  try {
+    var x = new XMLHttpRequest();
+    x.open('POST', 'https://ntfy.sh/' + CLAVE, true);
+    x.setRequestHeader('Content-Type', 'text/plain');
+    x.send(texto);
+  } catch (e) {}
+}
+
 function llamar() {
   if (!peer || !peer.open) { mensaje('Aún conectando. Espera un momento.', true); return; }
   mensaje('');
@@ -120,32 +138,43 @@ function llamar() {
     ponerFlujo(local, stream);
     try { local.play(); } catch (e) {}
     vista('llamando');
-    llamada = peer.call(PREFIJO + A, stream);
-    ultimoFlujo = null;
-    llamada.on('stream', function (rs) {
-      if (ultimoFlujo === rs) return;
-      ultimoFlujo = rs;
-      ponerFlujo(remoto, rs);
-      remoto.muted = false;
-      try { remoto.play(); } catch (e) {}
-      vista('enllamada');
-    });
-    llamada.on('close', function () { terminar(); });
-    llamada.on('error', function (e) { mensaje('Error en la llamada: ' + e, true); terminar(); });
-    try {
-      var pc = llamada.peerConnection;
-      if (pc) {
-        pc.oniceconnectionstatechange = function () {
-          if (pc.iceConnectionState === 'failed') { mensaje('No se pudo conectar (red). Prueba otra vez.', true); }
-        };
-      }
-    } catch (e) {}
+    intentos = 0;
+    if (CLAVE) { avisarBuzon('llamada ' + YO); avisado = true; }
+    else { mensaje('Falta la clave del buzón en la dirección (#...). La tablet no sonará.', true); }
+    llamarAhora();
   }, function (e) {
     mensaje('No se pudo abrir la cámara: ' + (e.name || e), true);
   });
 }
 
+function llamarAhora() {
+  if (estado !== 'llamando' || !flujoLocal) return;
+  intentos++;
+  llamada = peer.call(PREFIJO + A, flujoLocal);
+  ultimoFlujo = null;
+  llamada.on('stream', function (rs) {
+    if (ultimoFlujo === rs) return;
+    ultimoFlujo = rs;
+    ponerFlujo(remoto, rs);
+    remoto.muted = false;
+    try { remoto.play(); } catch (e) {}
+    vista('enllamada');
+  });
+  llamada.on('close', function () { if (estado !== 'llamando') { terminar(); } });
+  llamada.on('error', function (e) { mensaje('Error en la llamada: ' + e, true); terminar(); });
+  try {
+    var pc = llamada.peerConnection;
+    if (pc) {
+      pc.oniceconnectionstatechange = function () {
+        if (pc.iceConnectionState === 'failed') { mensaje('No se pudo conectar (red). Prueba otra vez.', true); }
+      };
+    }
+  } catch (e) {}
+}
+
 function terminar() {
+  if (reintento) { clearTimeout(reintento); reintento = null; }
+  if (avisado) { avisarBuzon('fin'); avisado = false; }
   try { if (llamada) llamada.close(); } catch (e) {}
   if (flujoLocal) {
     var t = flujoLocal.getTracks ? flujoLocal.getTracks() : [];
