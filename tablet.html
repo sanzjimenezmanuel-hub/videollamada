@@ -118,7 +118,7 @@ s.onerror = function () { log('NO se cargó la librería', 'mal'); poner('Sin li
 document.head.appendChild(s);
 
 function pedirMedios(bien, fallo, simple) {
-  var op = simple ? { video: true, audio: true } : { video: { facingMode: 'user' }, audio: true };
+  var op = simple ? { video: true, audio: true } : { video: { facingMode: { exact: 'user' } }, audio: true };
   function malo(e) {
     var n = e && e.name;
     if (!simple && (n === 'OverconstrainedError' || n === 'ConstraintNotSatisfiedError' || n === 'NotFoundError' || n === 'TypeError')) {
