@@ -44,6 +44,11 @@ var cuenta = null, restante = 0;
 
 var ms = location.search.match(/[?&]s=([0-9]+)/);
 var SEGUNDOS = ms ? parseInt(ms[1], 10) : 10;
+var mk = location.search.match(/[?&]k=([a-zA-Z0-9_-]+)/);
+var CLAVE = mk ? mk[1] : '';           /* viene de MediHora; no se guarda en GitHub */
+var SIN_PITIDO = /[?&]m=1/.test(location.search);   /* MediHora ya hace sonar la tablet */
+var NOMBRES = { manuel: 'Manuel' };
+var cola = [], pidiendo = false, terminada = false, nombreLlamante = 'Manuel';
 
 function log(t, clase) {
   var d = new Date();
@@ -89,7 +94,8 @@ function pitido() {
 function timbreOn() {
   timbreOff();
   var c = audioCtx();
-  if (c && c.state === 'suspended') { log('Sonido bloqueado: toca la pantalla una vez', 'mal'); }
+  if (!SIN_PITIDO && c && c.state === 'suspended') { log('Sonido bloqueado: toca la pantalla una vez', 'mal'); }
+  if (SIN_PITIDO) return;
   pitido();
   timbreId = setInterval(pitido, 900);
 }
@@ -100,21 +106,70 @@ var m = location.search.match(/[?&]v=([0-9.]+)/);
 var VERSION = m ? m[1] : '1.3.2';
 log('PeerJS ' + VERSION + ' | contesta sola a los ' + SEGUNDOS + ' s');
 
+if (CLAVE) {
+  setTimeout(function () {
+    if (!llamada && !entrante) { log('Nadie ha llamado. Cerrando.'); cerrarPagina(); }
+  }, 120000);
+}
 var s = document.createElement('script');
 s.src = 'https://cdn.jsdelivr.net/npm/peerjs@' + VERSION + '/dist/peerjs.min.js';
 s.onload = function () { log('Librería cargada', 'ok'); conectar(); };
 s.onerror = function () { log('NO se cargó la librería', 'mal'); poner('Sin librería'); };
 document.head.appendChild(s);
 
-function pedirMedios(bien, fallo) {
-  var op = { video: true, audio: true };
+function pedirMedios(bien, fallo, simple) {
+  var op = simple ? { video: true, audio: true } : { video: { facingMode: 'user' }, audio: true };
+  function malo(e) {
+    var n = e && e.name;
+    if (!simple && (n === 'OverconstrainedError' || n === 'ConstraintNotSatisfiedError' || n === 'NotFoundError' || n === 'TypeError')) {
+      pedirMedios(bien, fallo, true);
+    } else { fallo(e); }
+  }
   if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-    navigator.mediaDevices.getUserMedia(op).then(bien, fallo);
+    navigator.mediaDevices.getUserMedia(op).then(bien, malo);
   } else {
     var viejo = navigator.getUserMedia || navigator.mozGetUserMedia;
-    if (viejo) { viejo.call(navigator, op, bien, fallo); }
+    if (viejo) { viejo.call(navigator, op, bien, malo); }
     else { fallo({ name: 'SinSoporte' }); }
   }
+}
+
+/* Cámara y micro: se piden una sola vez, nada más abrir la página, y se reutilizan al contestar */
+function conMedios(bien, fallo) {
+  if (flujoLocal) { bien(flujoLocal); return; }
+  cola.push({ b: bien, f: fallo });
+  if (pidiendo) return;
+  pidiendo = true;
+  pedirMedios(function (st) {
+    pidiendo = false;
+    flujoLocal = st;
+    ponerFlujo(local, st);
+    log('Cámara y micrófono listos', 'ok');
+    var c = cola; cola = [];
+    for (var i = 0; i < c.length; i++) { c[i].b(st); }
+  }, function (e) {
+    pidiendo = false;
+    log('Cámara: ' + (e.name || e), 'mal');
+    var c = cola; cola = [];
+    for (var i = 0; i < c.length; i++) { c[i].f(e); }
+  });
+}
+
+/* ---------- Aviso al buzón (para que MediHora vuelva al frente) ---------- */
+function avisarBuzon(texto) {
+  if (!CLAVE) return;
+  try {
+    var x = new XMLHttpRequest();
+    x.open('POST', 'https://ntfy.sh/' + CLAVE, true);
+    x.setRequestHeader('Content-Type', 'text/plain');
+    x.send(texto);
+  } catch (e) {}
+}
+function cerrarPagina() {
+  if (!CLAVE || terminada) return;
+  terminada = true;
+  avisarBuzon('fin');
+  setTimeout(function () { try { location.replace('about:blank'); } catch (e) {} }, 1500);
 }
 
 function ponerFlujo(el, stream) {
@@ -139,13 +194,22 @@ function conectar() {
   peer.on('open', function () {
     poner('Esperando llamadas<br><b>mamá</b>');
     log('Conectada a la centralita', 'ok');
+    conMedios(function () {}, function () {});
   });
-  peer.on('error', function (e) { log('Error PeerJS: ' + (e.type || e), 'mal'); });
+  peer.on('error', function (e) {
+    log('Error PeerJS: ' + (e.type || e), 'mal');
+    if (e.type === 'unavailable-id') {
+      try { peer.destroy(); } catch (x) {}
+      setTimeout(conectar, 3000);
+    }
+  });
   peer.on('disconnected', function () { log('Desconectada. Reintentando...', 'mal'); try { peer.reconnect(); } catch (e) {} });
   peer.on('call', function (call) {
     if (llamada || entrante) { try { call.close(); } catch (e) {} return; }
     entrante = call;
-    log('Llamada entrante', 'ok');
+    var quien = String(call.peer || '').replace(PREFIJO, '');
+    nombreLlamante = NOMBRES[quien] || (quien.charAt(0).toUpperCase() + quien.slice(1));
+    log('Llamada entrante de ' + nombreLlamante, 'ok');
     col.className = 'verde';
     col.innerHTML = 'CONTESTAR';
     call.on('close', function () {
@@ -162,7 +226,7 @@ function conectar() {
 }
 
 function pintarCuenta() {
-  poner('Te llama Manuel<br><span style="font-size:4.5vh;color:#7CFC9A">Contestando en ' + restante + '...</span>');
+  poner('Te llama ' + nombreLlamante + '<br><span style="font-size:4.5vh;color:#7CFC9A">Contestando en ' + restante + '...</span>');
 }
 
 function pararCuenta() {
@@ -176,6 +240,7 @@ function cancelarEntrante(msg) {
   col.className = ''; col.innerHTML = 'LLAMAR';
   poner('Esperando llamadas<br><b>mamá</b>');
   log(msg || 'Cancelada');
+  cerrarPagina();
 }
 
 function contestar() {
@@ -183,15 +248,12 @@ function contestar() {
   var call = entrante;
   pararCuenta();
   poner('Conectando...');
-  pedirMedios(function (stream) {
-    flujoLocal = stream;
-    ponerFlujo(local, stream);
+  conMedios(function (stream) {
     reproducir(local, 'Local');
     call.answer(stream);
     enganchar(call);
     log('Contestada', 'ok');
   }, function (e) {
-    log('Cámara: ' + e.name, 'mal');
     cancelarEntrante('No se pudo contestar');
   });
 }
@@ -237,6 +299,7 @@ function terminar(msg) {
   poner('Esperando llamadas<br><b>mamá</b>');
   col.className = ''; col.innerHTML = 'LLAMAR';
   log(msg || 'Fin');
+  cerrarPagina();
 }
 
 col.onclick = function () {
@@ -244,13 +307,11 @@ col.onclick = function () {
   if (entrante && !llamada) { contestar(); return; }
   if (llamada) { terminar('Colgado'); return; }
   if (!peer || !peer.open) { log('Aún no conectada', 'mal'); return; }
-  pedirMedios(function (stream) {
-    flujoLocal = stream;
-    ponerFlujo(local, stream);
+  conMedios(function (stream) {
     reproducir(local, 'Local');
     poner('Llamando a Manuel...');
     enganchar(peer.call(PREFIJO + OTRO, stream));
-  }, function (e) { log('Cámara: ' + e.name, 'mal'); });
+  }, function (e) { });
 };
 
 remoto.onclick = function () { reproducir(remoto, 'Remoto'); };
