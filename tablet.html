@@ -159,10 +159,8 @@ function conMedios(bien, fallo) {
 function avisarBuzon(texto) {
   if (!CLAVE) return;
   try {
-    var x = new XMLHttpRequest();
-    x.open('POST', 'https://ntfy.sh/' + CLAVE, true);
-    x.setRequestHeader('Content-Type', 'text/plain');
-    x.send(texto);
+    var im = new Image();
+    im.src = 'https://ntfy.sh/' + CLAVE + '/publish?message=' + encodeURIComponent(texto) + '&n=' + (new Date().getTime());
   } catch (e) {}
 }
 function cerrarPagina() {
