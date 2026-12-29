@@ -220,6 +220,7 @@ function conectar() {
     entrante = call;
     var quien = String(call.peer || '').replace(PREFIJO, '');
     if (CLAVE) { quien = quien.slice(0, quien.length - CLAVE.length - 1); }
+    quien = quien.split('-')[0];   /* nombre-codigo -> nombre */
     nombreLlamante = NOMBRES[quien] || (quien.charAt(0).toUpperCase() + quien.slice(1));
     log('Llamada entrante de ' + nombreLlamante, 'ok');
     col.className = 'verde';
