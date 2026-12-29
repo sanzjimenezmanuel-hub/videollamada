@@ -2,6 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Tablet de mamá</title>
 <style>
@@ -48,6 +49,7 @@ var mk = location.search.match(/[?&]k=([a-zA-Z0-9_-]+)/);
 var CLAVE = mk ? mk[1] : '';           /* viene de MediHora; no se guarda en GitHub */
 var SIN_PITIDO = /[?&]m=1/.test(location.search);   /* MediHora ya hace sonar la tablet */
 var NOMBRES = { manuel: 'Manuel' };
+function idDe(n) { return PREFIJO + n + (CLAVE ? '-' + CLAVE : ''); }
 var cola = [], pidiendo = false, terminada = false, nombreLlamante = 'Manuel';
 
 function log(t, clase) {
@@ -160,6 +162,7 @@ function avisarBuzon(texto) {
   if (!CLAVE) return;
   try {
     var im = new Image();
+    im.referrerPolicy = 'no-referrer';
     im.src = 'https://ntfy.sh/' + CLAVE + '/publish?message=' + encodeURIComponent(texto) + '&n=' + (new Date().getTime());
   } catch (e) {}
 }
@@ -188,7 +191,7 @@ function reproducir(el, nombre) {
 /* ---------- Conexión ---------- */
 function conectar() {
   poner('Conectando...');
-  peer = new Peer(PREFIJO + YO);
+  peer = new Peer(idDe(YO));
   peer.on('open', function () {
     poner('Esperando llamadas<br><b>mamá</b>');
     log('Conectada a la centralita', 'ok');
@@ -204,8 +207,14 @@ function conectar() {
   peer.on('disconnected', function () { log('Desconectada. Reintentando...', 'mal'); try { peer.reconnect(); } catch (e) {} });
   peer.on('call', function (call) {
     if (llamada || entrante) { try { call.close(); } catch (e) {} return; }
+    if (CLAVE && String(call.peer || '').slice(-(CLAVE.length + 1)) !== '-' + CLAVE) {
+      log('Llamada rechazada: no conoce la clave', 'mal');
+      try { call.close(); } catch (e) {}
+      return;
+    }
     entrante = call;
     var quien = String(call.peer || '').replace(PREFIJO, '');
+    if (CLAVE) { quien = quien.slice(0, quien.length - CLAVE.length - 1); }
     nombreLlamante = NOMBRES[quien] || (quien.charAt(0).toUpperCase() + quien.slice(1));
     log('Llamada entrante de ' + nombreLlamante, 'ok');
     col.className = 'verde';
@@ -308,7 +317,7 @@ col.onclick = function () {
   conMedios(function (stream) {
     reproducir(local, 'Local');
     poner('Llamando a Manuel...');
-    enganchar(peer.call(PREFIJO + OTRO, stream));
+    enganchar(peer.call(idDe(OTRO), stream));
   }, function (e) { });
 };
 
