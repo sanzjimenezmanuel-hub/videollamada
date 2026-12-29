@@ -50,6 +50,22 @@ var CLAVE = mk ? mk[1] : '';           /* viene de MediHora; no se guarda en Git
 try { if (CLAVE) { localStorage.setItem('mhk', CLAVE); } else { CLAVE = localStorage.getItem('mhk') || ''; } } catch (e) {}
 var SIN_PITIDO = /[?&]m=1/.test(location.search);   /* MediHora ya hace sonar la tablet */
 var NOMBRES = { manuel: 'Manuel' };
+/* Lista de personas permitidas: llega en la dirección desde MediHora y se guarda aquí */
+var mp = location.search.match(/[?&]p=([a-z0-9:,]*)/);
+try {
+  if (mp) { localStorage.setItem('mhp', mp[1]); localStorage.setItem('mhnuevo', String(new Date().getTime())); }
+  window.addEventListener('storage', function (e) {
+    if (e.key === 'mhnuevo' && !mp) { location.replace('about:blank'); }   /* otra pestaña más nueva toma el relevo */
+  });
+} catch (e) {}
+function permitidos() {
+  var r = {};
+  try {
+    var t = (localStorage.getItem('mhp') || '').split(',');
+    for (var i = 0; i < t.length; i++) { if (t[i]) r[t[i]] = true; }
+  } catch (e) {}
+  return r;
+}
 function idDe(n) { return PREFIJO + n + (CLAVE ? '-' + CLAVE : ''); }
 var cola = [], pidiendo = false, nombreLlamante = 'Manuel';
 function esperando() { poner('Esperando llamadas<br><b>mamá</b><br><span style="font-size:3vh;color:#9e9e9e">Cámara y micrófono apagados</span>'); }
@@ -217,9 +233,14 @@ function conectar() {
       try { call.close(); } catch (e) {}
       return;
     }
-    entrante = call;
     var quien = String(call.peer || '').replace(PREFIJO, '');
     if (CLAVE) { quien = quien.slice(0, quien.length - CLAVE.length - 1); }
+    if (!permitidos()[quien.replace('-', ':')]) {
+      log('Llamada rechazada: no está en la lista', 'mal');
+      try { call.close(); } catch (e) {}
+      return;
+    }
+    entrante = call;
     quien = quien.split('-')[0];   /* nombre-codigo -> nombre */
     nombreLlamante = NOMBRES[quien] || (quien.charAt(0).toUpperCase() + quien.slice(1));
     log('Llamada entrante de ' + nombreLlamante, 'ok');
