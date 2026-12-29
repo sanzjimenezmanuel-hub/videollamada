@@ -170,6 +170,12 @@ function ponerFlujo(el, st) {
   if ('srcObject' in el) { el.srcObject = st; } else { el.src = window.URL.createObjectURL(st); }
 }
 
+window.rechazada = function () {
+  if (estado === 'llamando') {
+    terminar();
+    mensaje('La tablet no te deja llamar. Revisa tu nombre y tu código.', true);
+  }
+};
 var imagenesAviso = [];
 /* La app llama a esta función cuando el aviso ha salido (código 200 = bien) */
 window.avisoResultado = function (codigo, texto) {
@@ -235,6 +241,7 @@ function llamarAhora() {
 }
 
 function terminar() {
+  try { if (PUENTE && PUENTE.dejarDeEsperar) { PUENTE.dejarDeEsperar(); } } catch (e) {}
   if (reintento) { clearTimeout(reintento); reintento = null; }
   if (avisado) { avisarBuzon('fin'); avisado = false; }
   try { if (llamada) llamada.close(); } catch (e) {}
@@ -251,7 +258,7 @@ function terminar() {
 btn.onclick = function () {
   if (estado === 'inicio') {
     mensaje('');
-    if (CLAVE && peer && peer.open) { avisarBuzon('llamada ' + YO + ' ' + CODIGO, true); avisado = true; }
+    if (CLAVE && peer && peer.open) { avisarBuzon('llamada ' + YO + ' ' + CODIGO, true); avisado = true; if (PUENTE && PUENTE.esperarRechazo) { PUENTE.esperarRechazo(YO); } }
     llamar();
   } else { terminar(); }
 };
