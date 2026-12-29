@@ -173,6 +173,7 @@ function ponerFlujo(el, st) {
 window.rechazada = function () {
   if (estado === 'llamando') {
     terminar();
+    sublinea('No te dejan llamar.<br>Revisa tu nombre y tu código.', '#c0392b');
     mensaje('La tablet no te deja llamar. Revisa tu nombre y tu código.', true);
   }
 };
