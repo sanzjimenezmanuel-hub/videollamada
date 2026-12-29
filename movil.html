@@ -2,6 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Llamar a mamá</title>
 <style>
@@ -39,10 +40,13 @@ function param(n, def) {
   var m = location.search.match(new RegExp('[?&]' + n + '=([a-zA-Z0-9]+)'));
   return m ? m[1] : def;
 }
-var YO = param('yo', 'manuel');
+/* Dentro de la app del móvil existe 'Puente': da el nombre y la clave y envía el aviso */
+var PUENTE = window.Puente || null;
+var YO = PUENTE ? PUENTE.nombre() : param('yo', 'manuel');
 var A = param('a', 'mama');
 /* La clave del buzón va en la dirección, detrás del #, y no se guarda en GitHub */
-var CLAVE = (location.hash || '').replace(/[^a-zA-Z0-9_-]/g, '');
+var CLAVE = PUENTE ? PUENTE.clave() : (location.hash || '').replace(/[^a-zA-Z0-9_-]/g, '');
+function idDe(n) { return PREFIJO + n + (CLAVE ? '-' + CLAVE : ''); }
 var intentos = 0, avisado = false, reintento = null;
 var VERSION = param('v', '1.3.2').replace(/[^0-9.]/g, '') || '1.3.2';
 
@@ -85,7 +89,7 @@ s.onerror = function () { sublinea('Sin conexión con la librería', '#c0392b');
 document.head.appendChild(s);
 
 function conectar() {
-  peer = new Peer(PREFIJO + YO);
+  peer = new Peer(idDe(YO));
   peer.on('open', function () { if (estado === 'inicio') { sublinea('● Conectado'); } });
   peer.on('error', function (e) {
     var t = e.type || String(e);
@@ -121,26 +125,17 @@ function ponerFlujo(el, st) {
 }
 
 var imagenesAviso = [];
+/* La app llama a esta función cuando el aviso ha salido (código 200 = bien) */
+window.avisoResultado = function (codigo, texto) {
+  if (codigo === 200) { mensaje('Aviso enviado a la tablet'); }
+  else { mensaje('El aviso no ha podido enviarse (' + codigo + ' ' + texto + ')', true); }
+};
 function avisarBuzon(texto, visible) {
   if (!CLAVE) return;
+  if (PUENTE) { PUENTE.avisar(texto); if (visible) { mensaje('Avisando a la tablet...'); } return; }
   var url = 'https://ntfy.sh/' + CLAVE + '/publish?message=' + encodeURIComponent(texto) + '&n=' + (new Date().getTime());
-  /* Dos peticiones simples (como abrir una dirección): una imagen y un marco invisible */
-  try { var im = new Image(); imagenesAviso.push(im); im.src = url; } catch (e) {}
-  try {
-    var fr = document.createElement('iframe');
-    fr.style.cssText = 'position:absolute;width:1px;height:1px;border:0;opacity:0;left:-10px;top:-10px';
-    fr.src = url + 'f';
-    document.body.appendChild(fr);
-    setTimeout(function () { try { document.body.removeChild(fr); } catch (e) {} }, 6000);
-  } catch (e) {}
-  /* Esta tercera petición solo sirve para saber si la red del móvil deja salir el aviso */
-  try {
-    fetch(url + 'g', { mode: 'no-cors' }).then(function () {
-      if (visible) { mensaje('Aviso enviado y el buzón contestó (v10). Clave leída: ' + CLAVE.slice(0, 4) + '...' + CLAVE.slice(-4) + ' (' + CLAVE.length + ' letras)'); }
-    }, function (e) {
-      if (visible) { mensaje('La red del móvil ha bloqueado el aviso (v9): ' + (e && e.message ? e.message : e) + ' | online=' + navigator.onLine, true); }
-    });
-  } catch (e) { if (visible) { mensaje('Aviso enviado (v9, sin fetch)'); } }
+  try { var im = new Image(); im.referrerPolicy = 'no-referrer'; imagenesAviso.push(im); im.src = url; } catch (e) {}
+  if (visible) { mensaje('Aviso enviado (navegador, puede no llegar)'); }
 }
 
 function llamar() {
@@ -161,7 +156,7 @@ function llamar() {
 function llamarAhora() {
   if (estado !== 'llamando' || !flujoLocal) return;
   intentos++;
-  llamada = peer.call(PREFIJO + A, flujoLocal);
+  llamada = peer.call(idDe(A), flujoLocal);
   ultimoFlujo = null;
   llamada.on('stream', function (rs) {
     if (ultimoFlujo === rs) return;
@@ -204,6 +199,9 @@ btn.onclick = function () {
     llamar();
   } else { terminar(); }
 };
+var pulsa = null;
+avatar.addEventListener('touchstart', function () { if (PUENTE) { pulsa = setTimeout(function () { PUENTE.cambiarNombre(); }, 1500); } });
+avatar.addEventListener('touchend', function () { if (pulsa) { clearTimeout(pulsa); pulsa = null; } });
 document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
 </script>
 </body>
