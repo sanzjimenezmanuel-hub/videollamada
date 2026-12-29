@@ -13,7 +13,7 @@
   #col.rojo { background: #E24B4A; }
   #der { flex: 1; position: relative; background: #000; }
   #remoto { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: #000; }
-  #local { position: absolute; right: 8px; top: 8px; width: 22%; background: #333; border: 2px solid #888; }
+  #local { display: none; position: absolute; right: 8px; top: 8px; width: 22%; background: #333; border: 2px solid #888; }
   #titulo { position: absolute; left: 0; right: 0; top: 32%; text-align: center; color: #fff; font-size: 6vh; padding: 0 10px; line-height: 1.3; }
   #log { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.7); color: #fff; font-size: 2.8vh; line-height: 1.25; padding: 6px 10px; }
   .ok { color: #7CFC9A; }
@@ -47,10 +47,12 @@ var ms = location.search.match(/[?&]s=([0-9]+)/);
 var SEGUNDOS = ms ? parseInt(ms[1], 10) : 10;
 var mk = location.search.match(/[?&]k=([a-zA-Z0-9_-]+)/);
 var CLAVE = mk ? mk[1] : '';           /* viene de MediHora; no se guarda en GitHub */
+try { if (CLAVE) { localStorage.setItem('mhk', CLAVE); } else { CLAVE = localStorage.getItem('mhk') || ''; } } catch (e) {}
 var SIN_PITIDO = /[?&]m=1/.test(location.search);   /* MediHora ya hace sonar la tablet */
 var NOMBRES = { manuel: 'Manuel' };
 function idDe(n) { return PREFIJO + n + (CLAVE ? '-' + CLAVE : ''); }
-var cola = [], pidiendo = false, terminada = false, nombreLlamante = 'Manuel';
+var cola = [], pidiendo = false, nombreLlamante = 'Manuel';
+function esperando() { poner('Esperando llamadas<br><b>mamá</b><br><span style="font-size:3vh;color:#9e9e9e">Cámara y micrófono apagados</span>'); }
 
 function log(t, clase) {
   var d = new Date();
@@ -108,11 +110,6 @@ var m = location.search.match(/[?&]v=([0-9.]+)/);
 var VERSION = m ? m[1] : '1.3.2';
 log('PeerJS ' + VERSION + ' | contesta sola a los ' + SEGUNDOS + ' s');
 
-if (CLAVE) {
-  setTimeout(function () {
-    if (!llamada && !entrante) { log('Nadie ha llamado. Cerrando.'); cerrarPagina(); }
-  }, 120000);
-}
 var s = document.createElement('script');
 s.src = 'https://cdn.jsdelivr.net/npm/peerjs@' + VERSION + '/dist/peerjs.min.js';
 s.onload = function () { log('Librería cargada', 'ok'); conectar(); };
@@ -136,7 +133,7 @@ function pedirMedios(bien, fallo, simple) {
   }
 }
 
-/* Cámara y micro: se piden una sola vez, nada más abrir la página, y se reutilizan al contestar */
+/* Cámara y micro: solo se piden al contestar y se apagan al colgar */
 function conMedios(bien, fallo) {
   if (flujoLocal) { bien(flujoLocal); return; }
   cola.push({ b: bien, f: fallo });
@@ -167,13 +164,7 @@ function avisarBuzon(texto) {
   } catch (e) {}
 }
 function cerrarPagina() {
-  if (!CLAVE || terminada) return;
-  terminada = true;
   avisarBuzon('fin');
-  setTimeout(function () {
-    try { window.close(); } catch (e) {}
-    setTimeout(function () { try { location.replace('about:blank'); } catch (e) {} }, 800);
-  }, 1500);
 }
 
 function ponerFlujo(el, stream) {
@@ -192,21 +183,31 @@ function reproducir(el, nombre) {
 }
 
 /* ---------- Conexión ---------- */
+var reco = null;
+function reconectar(ms) {
+  if (reco) return;
+  reco = setTimeout(function () { reco = null; conectar(); }, ms);
+}
 function conectar() {
   poner('Conectando...');
+  try { if (peer) peer.destroy(); } catch (e) {}
   peer = new Peer(idDe(YO));
+  var este = peer;
   peer.on('open', function () {
-    poner('Esperando llamadas<br><b>mamá</b>');
+    esperando();
     log('Conectada a la centralita', 'ok');
-    conMedios(function () {}, function () {});
   });
   peer.on('error', function (e) {
+    if (peer !== este) return;
     log('Error PeerJS: ' + (e.type || e), 'mal');
     if (e.type === 'unavailable-id') {
       try { peer.destroy(); } catch (x) {}
-      setTimeout(conectar, 3000);
+      reconectar(3000);
+    } else if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error' || e.type === 'socket-closed') {
+      if (!llamada && !entrante) { try { peer.destroy(); } catch (x) {} reconectar(5000); }
     }
   });
+  peer.on('close', function () { if (peer === este && !llamada && !entrante) { reconectar(5000); } });
   peer.on('disconnected', function () { log('Desconectada. Reintentando...', 'mal'); try { peer.reconnect(); } catch (e) {} });
   peer.on('call', function (call) {
     if (llamada || entrante) { try { call.close(); } catch (e) {} return; }
@@ -235,6 +236,14 @@ function conectar() {
   });
 }
 
+setInterval(function () {
+  if (llamada || entrante || !peer) return;
+  try {
+    if (peer.destroyed) { reconectar(100); }
+    else if (peer.disconnected) { peer.reconnect(); }
+  } catch (e) {}
+}, 20000);
+
 function pintarCuenta() {
   poner('Te llama ' + nombreLlamante + '<br><span style="font-size:4.5vh;color:#7CFC9A">Contestando en ' + restante + '...</span>');
 }
@@ -248,7 +257,7 @@ function cancelarEntrante(msg) {
   pararCuenta();
   entrante = null;
   col.className = ''; col.innerHTML = 'LLAMAR';
-  poner('Esperando llamadas<br><b>mamá</b>');
+  esperando();
   log(msg || 'Cancelada');
   cerrarPagina();
 }
@@ -271,6 +280,7 @@ function contestar() {
 function enganchar(call) {
   llamada = call;
   entrante = null;
+  local.style.display = 'block';
   ultimoFlujo = null;
   col.className = 'rojo';
   col.innerHTML = 'COLGAR';
@@ -306,7 +316,8 @@ function terminar(msg) {
   remoto.onloadedmetadata = null;
   remoto.src = ''; local.src = '';
   titulo.style.display = 'block';
-  poner('Esperando llamadas<br><b>mamá</b>');
+  local.style.display = 'none';
+  esperando();
   col.className = ''; col.innerHTML = 'LLAMAR';
   log(msg || 'Fin');
   cerrarPagina();
