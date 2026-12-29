@@ -166,13 +166,23 @@ function llamarAhora() {
     try { remoto.play(); } catch (e) {}
     vista('enllamada');
   });
-  llamada.on('close', function () { if (estado !== 'llamando') { terminar(); } });
+  var esta0 = llamada;
+  llamada.on('close', function () { if (llamada === esta0 && estado !== 'llamando') { terminar(); } });
   llamada.on('error', function (e) { mensaje('Error en la llamada: ' + e, true); terminar(); });
   try {
     var pc = llamada.peerConnection;
     if (pc) {
+      var esta = llamada;
       pc.oniceconnectionstatechange = function () {
-        if (pc.iceConnectionState === 'failed') { mensaje('No se pudo conectar (red). Prueba otra vez.', true); }
+        var st = pc.iceConnectionState;
+        if (st === 'failed' && estado === 'llamando') { mensaje('No se pudo conectar (red). Prueba otra vez.', true); }
+        if (llamada !== esta || estado !== 'enllamada') return;
+        if (st === 'closed' || st === 'failed') { terminar(); }
+        else if (st === 'disconnected') {
+          setTimeout(function () {
+            if (llamada === esta && estado === 'enllamada' && pc.iceConnectionState === 'disconnected') { terminar(); }
+          }, 4000);
+        }
       };
     }
   } catch (e) {}
