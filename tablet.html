@@ -210,6 +210,7 @@ function conectar() {
   peer.on('close', function () { if (peer === este && !llamada && !entrante) { reconectar(5000); } });
   peer.on('disconnected', function () { log('Desconectada. Reintentando...', 'mal'); try { peer.reconnect(); } catch (e) {} });
   peer.on('call', function (call) {
+    if (llamada && !entrante) { terminar('Llamada anterior cerrada', true); }
     if (llamada || entrante) { try { call.close(); } catch (e) {} return; }
     if (CLAVE && String(call.peer || '').slice(-(CLAVE.length + 1)) !== '-' + CLAVE) {
       log('Llamada rechazada: no conoce la clave', 'mal');
@@ -294,19 +295,31 @@ function enganchar(call) {
     reproducir(remoto, 'Remoto');
     titulo.style.display = 'none';
   });
-  call.on('close', function () { terminar('Llamada terminada'); });
+  call.on('close', function () { if (llamada === call) { terminar('Llamada terminada'); } });
   call.on('error', function (e) { log('Error llamada: ' + e, 'mal'); });
   try {
     var pc = call.peerConnection;
     if (pc) {
-      pc.oniceconnectionstatechange = function () { log('ICE: ' + pc.iceConnectionState, pc.iceConnectionState === 'failed' ? 'mal' : ''); };
+      pc.oniceconnectionstatechange = function () {
+        var st = pc.iceConnectionState;
+        log('ICE: ' + st, st === 'failed' ? 'mal' : '');
+        if (llamada !== call) return;
+        if (st === 'closed' || st === 'failed') { terminar('Llamada terminada'); }
+        else if (st === 'disconnected') {
+          setTimeout(function () {
+            if (llamada === call && pc.iceConnectionState === 'disconnected') { terminar('Llamada terminada'); }
+          }, 6000);
+        }
+      };
     }
   } catch (e) {}
 }
 
-function terminar(msg) {
+function terminar(msg, mudo) {
   pararCuenta();
-  try { if (llamada) llamada.close(); } catch (e) {}
+  var vieja = llamada;
+  llamada = null;
+  try { if (vieja) vieja.close(); } catch (e) {}
   if (flujoLocal) {
     var t = flujoLocal.getTracks ? flujoLocal.getTracks() : [];
     for (var i = 0; i < t.length; i++) { t[i].stop(); }
@@ -314,13 +327,14 @@ function terminar(msg) {
   }
   llamada = null; entrante = null; ultimoFlujo = null;
   remoto.onloadedmetadata = null;
+  try { remoto.srcObject = null; local.srcObject = null; } catch (e) {}
   remoto.src = ''; local.src = '';
   titulo.style.display = 'block';
   local.style.display = 'none';
   esperando();
   col.className = ''; col.innerHTML = 'LLAMAR';
   log(msg || 'Fin');
-  cerrarPagina();
+  if (!mudo) { cerrarPagina(); }
 }
 
 col.onclick = function () {
